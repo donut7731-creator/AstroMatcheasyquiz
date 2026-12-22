@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AstroMatch: ปฐมบทแห่งดวงดาว</title>
+    <!-- โหลด Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- โหลดฟอนต์ภาษาไทย Bai Jamjuree (เนื้อหา) และ Mali / Sriracha (ฟอนต์สำรองสำหรับ JS Toomtam) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Mali:wght@500;600;700&family=Sriracha&display=swap" rel="stylesheet">
+    <!-- โหลด Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <style>
+        body {
+            font-family: 'Bai Jamjuree', sans-serif;
+            /* พื้นหลังไล่สีแนวตั้งตามธีม: ม่วงเข้ม -> ชมพูอ่อนมาก -> ชมพูกุหลาบ */
+            background: linear-gradient(180deg, #3a1c5a 0%, #fce7f3 50%, #be185d 100%);
+            min-height: 100vh;
+            background-attachment: fixed;
+            overflow-x: hidden;
+        }
+
+        /* คลาสสำหรับหัวข้อใหญ่ ใช้ฟอนต์ JS Toomtam */
+        .font-heading {
+            font-family: 'JS Toomtam', 'Mali', 'Sriracha', cursive;
+        }
+
+        /* เอฟเฟกต์ Glassmorphism */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.80);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.65);
+            box-shadow: 0 12px 32px rgba(58, 28, 90, 0.14);
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.90);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 2px solid rgba(255, 255, 255, 0.95);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 12px rgba(58, 28, 90, 0.06);
+        }
+
+        .glass-card:hover:not(:disabled):not(.matched) {
+            transform: translateY(-2px);
+            border-color: #c084fc;
+            box-shadow: 0 8px 18px rgba(192, 132, 252, 0.25);
+        }
+
+        .glass-card.selected {
+            border-color: #9333ea;
+            background: #f3e8ff;
+            transform: scale(1.02);
+            box-shadow: 0 0 0 4px rgba(147, 51, 234, 0.2);
+        }
+
+        .glass-card.matched {
+            background: #dcfce7;
+            border-color: #22c55e;
+            color: #166534;
+            cursor: default;
+            opacity: 0.92;
+            transform: scale(0.98);
+        }
+
+        .glass-card.wrong {
+            background: #fee2e2;
+            border-color: #ef4444;
+            color: #991b1b;
+            animation: shake 0.45s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        /* แอนิเมชันสั่นเมื่อจับคู่ผิด */
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+
+        /* แอนิเมชันลอยเบาๆ ของดาวตกแต่ง */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-10px) rotate(8deg); }
+        }
+        .floating-star {
+            animation: float 5s ease-in-out infinite;
+        }
+        .floating-star-delayed {
+            animation: float 6.5s ease-in-out infinite;
+            animation-delay: 1.5s;
+        }
+
+        /* แอนิเมชันเปลี่ยนหน้า */
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.95) translateY(8px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .pop-in {
+            animation: popIn 0.3s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="text-slate-800 relative flex flex-col items-center justify-between p-4 sm:p-6 md:p-8">
+
+    <!-- ดาวตกแต่งพื้นหลัง -->
+    <div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
+        <i class="ph-fill ph-sparkle text-purple-200/40 text-4xl absolute top-8 left-[8%] floating-star"></i>
+        <i class="ph-fill ph-star-four text-pink-200/50 text-3xl absolute top-20 right-[12%] floating-star-delayed"></i>
+        <i class="ph-fill ph-sparkle text-white/40 text-2xl absolute top-[45%] left-[4%] floating-star-delayed"></i>
+        <i class="ph-fill ph-star-four text-rose-200/40 text-5xl absolute bottom-16 right-[7%] floating-star"></i>
+        <i class="ph-fill ph-moon-stars text-purple-100/30 text-6xl absolute top-10 right-[28%] floating-star"></i>
+    </div>
+
+    <!-- ส่วนหัวเว็บไซต์ -->
+    <header class="w-full max-w-4xl text-center z-10 mt-2 mb-6">
+        <div class="inline-flex items-center gap-2 bg-white/20 backdrop-blur-md text-white px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium border border-white/30 mb-3 shadow-sm">
+            <i class="ph-fill ph-sparkle text-amber-300"></i>
+            <span>ระดับง่าย (Easy Level)</span>
+        </div>
+        <h1 class="font-heading text-3xl sm:text-5xl md:text-6xl font-bold text-white drop-shadow-md tracking-wide leading-tight">
+            AstroMatch: ปฐมบทแห่งดวงดาว
+        </h1>
+        <p class="text-purple-100 text-sm sm:text-base mt-2 drop-shadow-sm font-normal">
+            ควิซจับคู่โหราศาสตร์ตะวันตก ระดับเริ่มต้น เข้าใจง่าย จำได้ไว
+        </p>
+    </header>
+
+    <!-- พื้นที่เนื้อหาหลัก -->
+    <main class="w-full max-w-4xl z-10 flex-grow flex flex-col items-center">
+
+        <!-- หน้า 1: เมนูเลือกหมวดหมู่ -->
+        <section id="menu-screen" class="w-full pop-in">
+            <div class="glass-panel rounded-3xl p-5 sm:p-8">
+                <div class="text-center mb-6">
+                    <h2 class="text-xl sm:text-2xl font-semibold text-purple-950 flex items-center justify-center gap-2">
+                        <i class="ph-duotone ph-planet text-purple-600"></i>
+                        เลือกหมวดหมู่ที่ต้องการฝึกจับคู่
+                    </h2>
+                    <p class="text-sm text-slate-600 mt-1">คลิกเลือกหมวดด้านล่างเพื่อเริ่มเล่นควิซได้เลย</p>
+                </div>
+
+                <!-- กริดการ์ดหมวดหมู่ 5 หมวด -->
+                <div id="category-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <!-- สร้างด้วย JavaScript -->
+                </div>
+            </div>
+        </section>
+
+        <!-- หน้า 2: หน้าเล่นเกมจับคู่ -->
+        <section id="game-screen" class="w-full hidden pop-in">
+            <div class="glass-panel rounded-3xl p-4 sm:p-6 md:p-8">
+                
+                <!-- แถบควบคุมด้านบน -->
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-purple-900/10">
+                    <button type="button" onclick="showMenu()" class="inline-flex items-center gap-1.5 text-sm font-medium text-purple-900 hover:text-rose-600 bg-white/80 hover:bg-white px-3.5 py-2 rounded-xl transition-all shadow-sm border border-purple-100 cursor-pointer">
+                        <i class="ph-bold ph-arrow-left"></i>
+                        กลับเมนู
+                    </button>
+
+                    <div class="text-center order-first sm:order-none w-full sm:w-auto">
+                        <h2 id="current-category-title" class="text-lg sm:text-xl font-bold text-purple-950">ชื่อหมวดหมู่</h2>
+                        <span id="current-set-badge" class="inline-block mt-0.5 text-xs font-medium text-purple-700 bg-purple-100/80 px-2.5 py-0.5 rounded-full hidden">ชุดที่ 1</span>
+                    </div>
+
+                    <button type="button" onclick="restartCurrentGame()" class="inline-flex items-center gap-1.5 text-sm font-medium text-rose-700 hover:text-rose-900 bg-rose-50 hover:bg-rose-100 px-3.5 py-2 rounded-xl transition-all shadow-sm border border-rose-200/60 cursor-pointer">
+                        <i class="ph-bold ph-arrows-clockwise"></i>
+                        สุ่มใหม่
+                    </button>
+                </div>
+
+                <!-- ปุ่มสลับชุดคำถาม (เฉพาะหมวดที่มีมากกว่า 1 ชุด เช่น บ้าน ราศี ดวงดาว) -->
+                <div id="set-selector-container" class="flex flex-wrap justify-center gap-2 mb-5 hidden">
+                    <!-- สร้างด้วย JS -->
+                </div>
+
+                <!-- แถบสถานะและ Progress Bar -->
+                <div class="mb-5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-medium mb-2 px-1">
+                        <div class="flex items-center gap-2 sm:gap-3">
+                            <span class="flex items-center gap-1 text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200/70">
+                                <i class="ph-fill ph-star"></i>
+                                คะแนน: <strong id="score-display">0</strong>
+                            </span>
+                            <span class="flex items-center gap-1 text-rose-700 bg-rose-50 px-3 py-1 rounded-full border border-rose-200/70">
+                                <i class="ph-fill ph-warning-circle"></i>
+                                พลาด: <strong id="mistakes-display">0</strong>
+                            </span>
+                        </div>
+                        <span class="text-purple-900 font-semibold">
+                            จับคู่ได้ <span id="matched-count">0</span> / <span id="total-count">0</span> คู่
+                        </span>
+                    </div>
+                    <!-- แถบ Progress Bar -->
+                    <div class="w-full h-2.5 bg-purple-950/10 rounded-full overflow-hidden">
+                        <div id="progress-bar" class="h-full bg-gradient-to-r from-purple-600 via-fuchsia-500 to-rose-500 rounded-full transition-all duration-300" style="width: 0%;"></div>
+                    </div>
+                </div>
+
+                <!-- ข้อความแจ้งเตือนสถานะสั้นๆ -->
+                <div id="feedback-banner" class="text-center min-h-[2rem] mb-4 flex items-center justify-center px-2">
+                    <span id="feedback-text" class="text-sm font-medium text-purple-800/80 transition-all">
+                        คลิกเลือกการ์ดฝั่งซ้าย แล้วจับคู่กับความหมายฝั่งขวาได้เลยค่ะ
+                    </span>
+                </div>
+
+                <!-- กระดานการ์ดจับคู่ 2 ฝั่ง -->
+                <div class="grid grid-cols-2 gap-3 sm:gap-5">
+                    <!-- ฝั่งซ้าย: โจทย์ -->
+                    <div class="flex flex-col gap-2.5 sm:gap-3">
+                        <div class="text-center text-xs sm:text-sm font-semibold text-purple-900/80 uppercase tracking-wider mb-1 flex items-center justify-center gap-1">
+                            <i class="ph-fill ph-sparkle text-purple-500"></i>
+                            โจทย์
+                        </div>
+                        <div id="left-column" class="flex flex-col gap-2.5 sm:gap-3">
+                            <!-- การ์ดฝั่งซ้าย -->
+                        </div>
+                    </div>
+
+                    <!-- ฝั่งขวา: ความหมาย -->
+                    <div class="flex flex-col gap-2.5 sm:gap-3">
+                        <div class="text-center text-xs sm:text-sm font-semibold text-rose-900/80 uppercase tracking-wider mb-1 flex items-center justify-center gap-1">
+                            <i class="ph-fill ph-heart text-rose-500"></i>
+                            ความหมายสั้นๆ
+                        </div>
+                        <div id="right-column" class="flex flex-col gap-2.5 sm:gap-3">
+                            <!-- การ์ดฝั่งขวา -->
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- หน้า 3: สรุปผล -->
+        <section id="result-screen" class="w-full hidden pop-in">
+            <div class="glass-panel rounded-3xl p-8 sm:p-10 text-center max-w-lg mx-auto">
+                <div class="w-20 h-20 mx-auto mb-4 rounded-full bg-gradient-to-tr from-purple-500 to-rose-400 flex items-center justify-center text-white shadow-lg">
+                    <i class="ph-fill ph-trophy text-4xl"></i>
+                </div>
+                <h2 class="font-heading text-3xl sm:text-4xl font-bold text-purple-950 mb-2">ยอดเยี่ยมมาก!</h2>
+                <p id="result-subtitle" class="text-slate-600 text-sm sm:text-base mb-6">
+                    คุณจับคู่ครบทุกข้อในหมวดนี้เรียบร้อยแล้ว
+                </p>
+
+                <!-- กล่องสรุปคะแนน -->
+                <div class="grid grid-cols-2 gap-3 mb-7">
+                    <div class="bg-emerald-50/90 border border-emerald-200 rounded-2xl p-4">
+                        <div class="text-xs text-emerald-700 font-medium mb-1">คะแนนรวม</div>
+                        <div id="final-score" class="text-3xl font-bold text-emerald-800">0</div>
+                    </div>
+                    <div class="bg-rose-50/90 border border-rose-200 rounded-2xl p-4">
+                        <div class="text-xs text-rose-700 font-medium mb-1">จำนวนครั้งที่พลาด</div>
+                        <div id="final-mistakes" class="text-3xl font-bold text-rose-800">0</div>
+                    </div>
+                </div>
+
+                <!-- ปุ่มดำเนินการต่อ -->
+                <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                    <button type="button" onclick="restartCurrentGame()" class="flex-1 inline-flex items-center justify-center gap-2 bg-white hover:bg-purple-50 text-purple-900 font-semibold py-3 px-5 rounded-2xl border border-purple-200 shadow-sm transition-all cursor-pointer">
+                        <i class="ph-bold ph-arrows-clockwise"></i>
+                        เล่นซ้ำอีกครั้ง
+                    </button>
+                    <button type="button" id="next-action-btn" onclick="goNextSetOrCategory()" class="flex-1 inline-flex items-center justify-center gap-2 bg-gradient-to-r from-purple-700 to-rose-600 hover:from-purple-800 hover:to-rose-700 text-white font-semibold py-3 px-5 rounded-2xl shadow-md transition-all cursor-pointer">
+                        <span>ไปชุดถัดไป</span>
+                        <i class="ph-bold ph-arrow-right"></i>
+                    </button>
+                </div>
+                <button type="button" onclick="showMenu()" class="mt-4 text-sm text-purple-800/80 hover:text-purple-950 underline underline-offset-4 cursor-pointer">
+                    กลับไปหน้าเลือกหมวดหมู่
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ส่วนท้าย -->
+    <footer class="w-full max-w-4xl text-center z-10 mt-8 mb-2 text-white/85 text-xs sm:text-sm font-light drop-shadow-sm">
+        <p>AstroMatch: ปฐมบทแห่งดวงดาว • สร้างเพื่อการเรียนรู้โหราศาสตร์ตะวันตกอย่างสนุกสนาน ✨</p>
+    </footer>
+
+    <script>
+        // ฐานข้อมูลคำถามทั้ง 5 หมวดหมู่ (ระดับง่าย)
+        const quizData = [
+            {
+                id: 'houses',
+                title: 'บ้าน (Houses)',
+                desc: 'จับคู่บ้านที่ 1-12 กับความหมายพื้นฐาน (แบ่ง 2 ชุด ชุดละ 6 ข้อ)',
+                icon: 'ph-house-line',
+                color: 'from-purple-600 to-indigo-600',
+                sets: [
+                    {
+                        name: 'ชุดที่ 1 (บ้าน 1 - 6)',
+                        items: [
+                            { id: 'h1', left: 'บ้าน 1', right: 'ตัวตน' },
+                            { id: 'h2', left: 'บ้าน 2', right: 'การเงิน' },
+                            { id: 'h3', left: 'บ้าน 3', right: 'การสื่อสาร' },
+                            { id: 'h4', left: 'บ้าน 4', right: 'ครอบครัว' },
+                            { id: 'h5', left: 'บ้าน 5', right: 'ความรัก / ความคิดสร้างสรรค์' },
+                            { id: 'h6', left: 'บ้าน 6', right: 'การงานประจำวัน / สุขภาพ' }
+                        ]
+                    },
+                    {
+                        name: 'ชุดที่ 2 (บ้าน 7 - 12)',
+                        items: [
+                            { id: 'h7', left: 'บ้าน 7', right: 'คู่ครอง / หุ้นส่วน' },
+                            { id: 'h8', left: 'บ้าน 8', right: 'การเปลี่ยนแปลง / มรดก' },
+                            { id: 'h9', left: 'บ้าน 9', right: 'การเดินทางไกล / ปัญญา' },
+                            { id: 'h10', left: 'บ้าน 10', right: 'ชื่อเสียง / อาชีพ' },
+                            { id: 'h11', left: 'บ้าน 11', right: 'เพื่อนฝูง / ความฝัน' },
+                            { id: 'h12', left: 'บ้าน 12', right: 'จิตใต้สำนึก / ความลับ' }
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'zodiac',
+                title: 'ราศี (Zodiac Signs)',
+                desc: 'จับคู่ 12 ราศีกับคีย์เวิร์ดนิสัยเด่นสั้นๆ (แบ่ง 2 ชุด ชุดละ 6 ข้อ)',
+                icon: 'ph-sparkle',
+                color: 'from-fuchsia-600 to-pink-600',
+                sets: [
+                    {
+                        name: 'ชุดที่ 1 (เมษ - กันย์)',
+                        items: [
+                            { id: 'z1', left: '♈ ราศีเมษ', right: 'กล้าเริ่ม' },
+                            { id: 'z2', left: '♉ ราศีพฤษภ', right: 'มั่นคง' },
+                            { id: 'z3', left: '♊ ราศีเมถุน', right: 'ช่างคุย' },
+                            { id: 'z4', left: '♋ ราศีกรกฎ', right: 'อ่อนโยน' },
+                            { id: 'z5', left: '♌ ราศีสิงห์', right: 'โดดเด่น' },
+                            { id: 'z6', left: '♍ ราศีกันย์', right: 'ละเอียด' }
+                        ]
+                    },
+                    {
+                        name: 'ชุดที่ 2 (ตุลย์ - มีน)',
+                        items: [
+                            { id: 'z7', left: '♎ ราศีตุลย์', right: 'สมดุล' },
+                            { id: 'z8', left: '♏ ราศีพิจิก', right: 'ลึกลับ' },
+                            { id: 'z9', left: '♐ ราศีธนู', right: 'อิสระ' },
+                            { id: 'z10', left: '♑ ราศีมังกร', right: 'ทะเยอทะยาน' },
+                            { id: 'z11', left: '♒ ราศีกุมภ์', right: 'แปลกใหม่' },
+                            { id: 'z12', left: '♓ ราศีมีน', right: 'ช่างฝัน' }
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'planets',
+                title: 'ดวงดาว (Planets)',
+                desc: 'จับคู่ดาวหลัก 10 ดวงกับความหมายสำคัญ (แบ่ง 2 ชุด ชุดละ 5 ข้อ)',
+                icon: 'ph-planet',
+                color: 'from-violet-600 to-purple-600',
+                sets: [
+                    {
+                        name: 'ชุดที่ 1 (ดาวส่วนตัว)',
+                        items: [
+                            { id: 'p1', left: '☉ อาทิตย์ (Sun)', right: 'ตัวตนหลัก' },
+                            { id: 'p2', left: '☽ จันทร์ (Moon)', right: 'อารมณ์' },
+                            { id: 'p3', left: '☿ พุธ (Mercury)', right: 'การสื่อสาร' },
+                            { id: 'p4', left: '♀ ศุกร์ (Venus)', right: 'ความรัก / เงิน' },
+                            { id: 'p5', left: '♂ อังคาร (Mars)', right: 'พลัง / ความกล้า' }
+                        ]
+                    },
+                    {
+                        name: 'ชุดที่ 2 (ดาวสังคมและวงนอก)',
+                        items: [
+                            { id: 'p6', left: '♃ พฤหัส (Jupiter)', right: 'โชคลาภ / การขยายตัว' },
+                            { id: 'p7', left: '♄ เสาร์ (Saturn)', right: 'บทเรียน / ความอดทน' },
+                            { id: 'p8', left: '♅ ยูเรนัส (Uranus)', right: 'การเปลี่ยนแปลงฉับพลัน' },
+                            { id: 'p9', left: '♆ เนปจูน (Neptune)', right: 'ความฝัน / ภาพลวงตา' },
+                            { id: 'p10', left: '♇ พลูโต (Pluto)', right: 'การเกิดใหม่' }
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'shapes',
+                title: 'รูปร่างชาร์ต (Chart Shapes)',
+                desc: 'จับคู่ 7 รูปร่างชาร์ตกับลักษณะพลังงานสั้นๆ',
+                icon: 'ph-chart-pie-slice',
+                color: 'from-pink-600 to-rose-600',
+                sets: [
+                    {
+                        name: 'ครบทั้ง 7 รูปแบบ',
+                        items: [
+                            { id: 's1', left: 'Bowl (ชาม)', right: 'โฟกัสครึ่งชีวิต' },
+                            { id: 's2', left: 'Bucket (ถัง)', right: 'มีดาวเด่นนำทาง' },
+                            { id: 's3', left: 'Locomotive (หัวรถจักร)', right: 'พลังขับเคลื่อนสูง' },
+                            { id: 's4', left: 'Bundle (มัดรวม)', right: 'เกาะกลุ่มเฉพาะทาง' },
+                            { id: 's5', left: 'Splash (กระจาย)', right: 'สนใจหลากหลาย' },
+                            { id: 's6', left: 'Seesaw (กระดานหก)', right: 'ชอบชั่งน้ำหนักสองฝั่ง' },
+                            { id: 's7', left: 'Splay (แผ่กว้าง)', right: 'เป็นเอกลักษณ์ไม่เหมือนใคร' }
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'aspects',
+                title: 'มุมสัมพันธ์ (Aspects)',
+                desc: 'จับคู่ 5 มุมหลักระหว่างดวงดาวกับความหมายสั้นๆ',
+                icon: 'ph-compass',
+                color: 'from-rose-600 to-amber-600',
+                sets: [
+                    {
+                        name: 'ครบทั้ง 5 มุมหลัก',
+                        items: [
+                            { id: 'a1', left: 'Conjunction 0°', right: 'รวมพลัง' },
+                            { id: 'a2', left: 'Sextile 60°', right: 'โอกาสดี' },
+                            { id: 'a3', left: 'Square 90°', right: 'ท้าทาย / ขัดแย้ง' },
+                            { id: 'a4', left: 'Trine 120°', right: 'ราบรื่น / พรสวรรค์' },
+                            { id: 'a5', left: 'Opposition 180°', right: 'ขั้วตรงข้าม / ต้องสมดุล' }
+                        ]
+                    }
+                ]
+            }
+        ];
+
+        // ข้อความชื่นชมสุ่มเมื่อจับคู่ถูก
+        const praiseMessages = [
+            'เก่งมาก! แม่นสุดๆ ✨',
+            'ถูกต้องเลยค่ะ! เยี่ยมมาก 🌟',
+            'ปังมาก! จำได้แม่นเลย 💖',
+            'ใช่เลย! ไปต่อกันค่ะ 🚀',
+            'สุดยอด! ถูกต้องแล้ว 🎉'
+        ];
+
+        // ตัวแปรสถานะเกม
+        let currentCategoryIndex = 0;
+        let currentSetIndex = 0;
+        let selectedLeft = null;
+        let selectedRight = null;
+        let matchedCount = 0;
+        let totalPairs = 0;
+        let score = 0;
+        let mistakes = 0;
+        let isProcessing = false;
+
+        // ฟังก์ชันสุ่มสลับลำดับ Array (Fisher-Yates Shuffle)
+        function shuffle(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        // สร้างการ์ดเมนูหมวดหมู่
+        function renderMenu() {
+            const grid = document.getElementById('category-grid');
+            grid.innerHTML = '';
+
+            quizData.forEach((cat, idx) => {
+                const totalItems = cat.sets.reduce((sum, s) => sum + s.items.length, 0);
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.className = 'glass-card rounded-2xl p-5 text-left flex flex-col justify-between group cursor-pointer';
+                card.onclick = () => startCategory(idx, 0);
+
+                card.innerHTML = `
+                    <div>
+                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br ${cat.color} text-white flex items-center justify-center mb-3 shadow-md group-hover:scale-105 transition-transform">
+                            <i class="ph-duotone ${cat.icon} text-2xl"></i>
+                        </div>
+                        <h3 class="text-lg font-bold text-purple-950 mb-1">${cat.title}</h3>
+                        <p class="text-xs text-slate-600 leading-relaxed mb-4">${cat.desc}</p>
+                    </div>
+                    <div class="flex items-center justify-between pt-3 border-t border-purple-900/10 w-full">
+                        <span class="text-xs font-semibold text-purple-700 bg-purple-100/80 px-2.5 py-1 rounded-full">${totalItems} คู่</span>
+                        <span class="text-xs font-semibold text-rose-600 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                            เริ่มเล่น <i class="ph-bold ph-arrow-right"></i>
+                        </span>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        // สลับหน้าจอแสดงผล
+        function showScreen(screenId) {
+            ['menu-screen', 'game-screen', 'result-screen'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            const target = document.getElementById(screenId);
+            target.classList.remove('hidden');
+            target.classList.remove('pop-in');
+            void target.offsetWidth;
+            target.classList.add('pop-in');
+        }
+
+        function showMenu() {
+            showScreen('menu-screen');
+        }
+
+        // เริ่มเล่นหมวดหมู่ที่เลือก
+        function startCategory(catIdx, setIdx = 0) {
+            currentCategoryIndex = catIdx;
+            currentSetIndex = setIdx;
+            setupGameBoard();
+            showScreen('game-screen');
+        }
+
+        // รีสตาร์ทเกมชุดปัจจุบัน
+        function restartCurrentGame() {
+            setupGameBoard();
+            showScreen('game-screen');
+        }
+
+        // สร้างกระดานเกม
+        function setupGameBoard() {
+            const cat = quizData[currentCategoryIndex];
+            const set = cat.sets[currentSetIndex];
+
+            selectedLeft = null;
+            selectedRight = null;
+            matchedCount = 0;
+            totalPairs = set.items.length;
+            score = 0;
+            mistakes = 0;
+            isProcessing = false;
+
+            // อัปเดตหัวข้อ
+            document.getElementById('current-category-title').textContent = cat.title;
+            const badge = document.getElementById('current-set-badge');
+            if (cat.sets.length > 1) {
+                badge.textContent = set.name;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+
+            // ปุ่มสลับชุดคำถาม
+            const setSelector = document.getElementById('set-selector-container');
+            if (cat.sets.length > 1) {
+                setSelector.classList.remove('hidden');
+                setSelector.innerHTML = '';
+                cat.sets.forEach((s, i) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    const isActive = i === currentSetIndex;
+                    btn.className = `px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all cursor-pointer ${
+                        isActive
+                            ? 'bg-purple-700 text-white shadow-sm'
+                            : 'bg-white/75 text-purple-900 hover:bg-white border border-purple-200'
+                    }`;
+                    btn.textContent = s.name;
+                    btn.onclick = () => startCategory(currentCategoryIndex, i);
+                    setSelector.appendChild(btn);
+                });
+            } else {
+                setSelector.classList.add('hidden');
+            }
+
+            updateStats();
+            setFeedback('คลิกเลือกการ์ดฝั่งซ้าย แล้วจับคู่กับความหมายฝั่งขวาได้เลยค่ะ', 'text-purple-800/80');
+
+            // สุ่มลำดับการ์ดทั้ง 2 ฝั่ง
+            const shuffledLeft = shuffle(set.items);
+            const shuffledRight = shuffle(set.items);
+
+            const leftCol = document.getElementById('left-column');
+            const rightCol = document.getElementById('right-column');
+            leftCol.innerHTML = '';
+            rightCol.innerHTML = '';
+
+            // สร้างการ์ดฝั่งซ้าย
+            shuffledLeft.forEach(item => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'glass-card w-full min-h-[60px] sm:min-h-[66px] px-3 sm:px-4 py-3 rounded-2xl text-sm sm:text-base font-semibold text-purple-950 flex items-center justify-between gap-2 text-left cursor-pointer';
+                btn.dataset.id = item.id;
+                btn.innerHTML = `
+                    <span>${item.left}</span>
+                    <i class="ph-fill ph-check-circle text-emerald-500 text-xl hidden check-icon shrink-0"></i>
+                `;
+                btn.onclick = () => handleCardClick(btn, 'left');
+                leftCol.appendChild(btn);
+            });
+
+            // สร้างการ์ดฝั่งขวา
+            shuffledRight.forEach(item => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'glass-card w-full min-h-[60px] sm:min-h-[66px] px-3 sm:px-4 py-3 rounded-2xl text-sm sm:text-base font-medium text-slate-800 flex items-center justify-between gap-2 text-left cursor-pointer';
+                btn.dataset.id = item.id;
+                btn.innerHTML = `
+                    <span>${item.right}</span>
+                    <i class="ph-fill ph-check-circle text-emerald-500 text-xl hidden check-icon shrink-0"></i>
+                `;
+                btn.onclick = () => handleCardClick(btn, 'right');
+                rightCol.appendChild(btn);
+            });
+        }
+
+        // จัดการเมื่อคลิกการ์ด
+        function handleCardClick(card, side) {
+            if (isProcessing || card.classList.contains('matched')) return;
+
+            if (side === 'left') {
+                if (selectedLeft) selectedLeft.classList.remove('selected');
+                selectedLeft = card;
+                card.classList.add('selected');
+            } else {
+                if (selectedRight) selectedRight.classList.remove('selected');
+                selectedRight = card;
+                card.classList.add('selected');
+            }
+
+            if (selectedLeft && selectedRight) {
+                checkMatch();
+            }
+        }
+
+        // ตรวจสอบการจับคู่
+        function checkMatch() {
+            isProcessing = true;
+            const leftCard = selectedLeft;
+            const rightCard = selectedRight;
+            const isCorrect = leftCard.dataset.id === rightCard.dataset.id;
+
+            if (isCorrect) {
+                // จับคู่ถูก
+                leftCard.classList.remove('selected');
+                rightCard.classList.remove('selected');
+                leftCard.classList.add('matched');
+                rightCard.classList.add('matched');
+                leftCard.disabled = true;
+                rightCard.disabled = true;
+
+                leftCard.querySelector('.check-icon').classList.remove('hidden');
+                rightCard.querySelector('.check-icon').classList.remove('hidden');
+
+                matchedCount++;
+                score += 10;
+                updateStats();
+
+                const msg = praiseMessages[Math.floor(Math.random() * praiseMessages.length)];
+                setFeedback(msg, 'text-emerald-700 font-semibold');
+
+                selectedLeft = null;
+                selectedRight = null;
+                isProcessing = false;
+
+                if (matchedCount === totalPairs) {
+                    setTimeout(showResultScreen, 600);
+                }
+            } else {
+                // จับคู่ผิด (ไม่หักคะแนน แค่สั่นสีแดงแล้วให้ลองใหม่)
+                leftCard.classList.remove('selected');
+                rightCard.classList.remove('selected');
+                leftCard.classList.add('wrong');
+                rightCard.classList.add('wrong');
+
+                mistakes++;
+                updateStats();
+                setFeedback('ยังไม่ใช่น้า ลองสังเกตแล้วจับคู่ใหม่อีกครั้งค่ะ 💪', 'text-rose-600 font-semibold');
+
+                setTimeout(() => {
+                    leftCard.classList.remove('wrong');
+                    rightCard.classList.remove('wrong');
+                    selectedLeft = null;
+                    selectedRight = null;
+                    isProcessing = false;
+                }, 550);
+            }
+        }
+
+        // อัปเดตแถบคะแนนและ Progress Bar
+        function updateStats() {
+            document.getElementById('score-display').textContent = score;
+            document.getElementById('mistakes-display').textContent = mistakes;
+            document.getElementById('matched-count').textContent = matchedCount;
+            document.getElementById('total-count').textContent = totalPairs;
+
+            const pct = totalPairs > 0 ? Math.round((matchedCount / totalPairs) * 100) : 0;
+            document.getElementById('progress-bar').style.width = `${pct}%`;
+        }
+
+        // อัปเดตข้อความแจ้งเตือน
+        function setFeedback(text, colorClass) {
+            const el = document.getElementById('feedback-text');
+            el.textContent = text;
+            el.className = `text-sm transition-all ${colorClass}`;
+        }
+
+        // แสดงหน้าสรุปผล
+        function showResultScreen() {
+            const cat = quizData[currentCategoryIndex];
+            const set = cat.sets[currentSetIndex];
+
+            document.getElementById('result-subtitle').textContent =
+                `คุณจับคู่หมวด "${cat.title}" (${set.name}) ครบทุกข้อแล้ว!`;
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('final-mistakes').textContent = mistakes;
+
+            const nextBtn = document.getElementById('next-action-btn');
+            const hasNextSet = currentSetIndex < cat.sets.length - 1;
+            const hasNextCat = currentCategoryIndex < quizData.length - 1;
+
+            if (hasNextSet) {
+                nextBtn.querySelector('span').textContent = 'ไปชุดถัดไป';
+            } else if (hasNextCat) {
+                nextBtn.querySelector('span').textContent = 'ไปหมวดถัดไป';
+            } else {
+                nextBtn.querySelector('span').textContent = 'กลับไปเลือกหมวด';
+            }
+
+            showScreen('result-screen');
+        }
+
+        // ไปชุดถัดไป หรือ หมวดถัดไป
+        function goNextSetOrCategory() {
+            const cat = quizData[currentCategoryIndex];
+            if (currentSetIndex < cat.sets.length - 1) {
+                startCategory(currentCategoryIndex, currentSetIndex + 1);
+            } else if (currentCategoryIndex < quizData.length - 1) {
+                startCategory(currentCategoryIndex + 1, 0);
+            } else {
+                showMenu();
+            }
+        }
+
+        // เริ่มต้นแสดงหน้าเมนูเมื่อโหลดหน้าเว็บเสร็จ
+        window.onload = function() {
+            renderMenu();
+        };
+    </script>
+</body>
+</html>
